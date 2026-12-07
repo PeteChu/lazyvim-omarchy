@@ -31,16 +31,30 @@ function M.open(opts)
     return notify_error("must be inside a tmux session")
   end
 
-  local out, err = run({ "tmux", "display-message", "-p", "#{pane_width}" })
+  local fmt = opts.zoom and "#{window_width}" or "#{pane_width}"
+  local out, err = run({ "tmux", "display-message", "-p", fmt })
   local width = tonumber(out)
   if not width then
-    return notify_error("failed to get pane width: " .. tostring(err))
+    return notify_error("failed to get width: " .. tostring(err))
   end
 
-  local new_width = opts.horizontal and width - 2 or math.floor(width / 2) - 1
+  local new_width
+  if opts.zoom or opts.horizontal then
+    new_width = width - 2
+  else
+    new_width = math.floor(width / 2) - 1
+  end
+
   local glow_cmd = ("glow -w %d -t %s"):format(new_width, vim.fn.shellescape(filepath))
-  local pane, split_err =
-    run({ "tmux", "split-window", opts.horizontal and "-v" or "-h", "-P", "-F", "#{pane_id}", glow_cmd })
+
+  local split = { "tmux", "split-window", opts.horizontal and "-v" or "-h", "-P", "-F", "#{pane_id}" }
+
+  if opts.zoom then
+    table.insert(split, "-Z")
+  end
+  table.insert(split, glow_cmd)
+
+  local pane, split_err = run(split)
   if not pane then
     return notify_error("failed to open glow: " .. split_err)
   end
